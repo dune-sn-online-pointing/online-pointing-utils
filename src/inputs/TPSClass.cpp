@@ -12,6 +12,10 @@
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-19 at 19:39:40 UTC (debug bt_* branches)
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-19 at 19:55:39 UTC (simide_energy via SetSimideEnergy)
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-19 at 21:05:00 UTC (neutrino_interaction filename tag)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 15:31:26 UTC (TriggerPrimitive -> BTTriggerPrimitive)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-22 at 21:20:41 UTC (particle_*/neutrino_* branches /D -> /F; float() narrowing in WriteSingleTPS)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-22 at 21:55:22 UTC (event/run /i -> /I; int() narrowing in WriteSingleTPS)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-22 at 22:30:30 UTC (gen_name no longer from neutrino; set via SetGeneratorName from particle truth block)
 #include "TPSClass.h"
 #include "TFile.h"
 #include "TTree.h"
@@ -45,9 +49,9 @@ bool TPSClass::Create(TString outFilename, TString treename="tps"){
     tpsTree = new TTree(treename.Data(), "Trigger Primitives with embedded truth");
     tpsTree->SetDirectory(outFile);
     // TP basic branches
-    tpsTree->Branch("event", &evt, "event/i");
+    tpsTree->Branch("event", &evt, "event/I");
     //if(debugMode) LogInfo << " made a branch " <<std::endl;
-    tpsTree->Branch("run", &run, "run/i");
+    tpsTree->Branch("run", &run, "run/I");
     tpsTree->Branch("version", &version, "version/s");
     tpsTree->Branch("detid", &detid, "detid/i");
     tpsTree->Branch("channel", &channel, "channel/i");
@@ -67,23 +71,23 @@ bool TPSClass::Create(TString outFilename, TString treename="tps"){
     // MARLEY-specific particle truth branches
     tpsTree->Branch("particle_pdg", &particle_pdg, "particle_pdg/I");
     tpsTree->Branch("particle_process", &particle_process);
-    tpsTree->Branch("particle_energy", &particle_energy, "particle_energy/D");
-    tpsTree->Branch("particle_x", &particle_x, "particle_x/D");
-    tpsTree->Branch("particle_y", &particle_y, "particle_y/D");
-    tpsTree->Branch("particle_z", &particle_z, "particle_z/D");
-    tpsTree->Branch("particle_px", &particle_px, "particle_px/D");
-    tpsTree->Branch("particle_py", &particle_py, "particle_py/D");
-    tpsTree->Branch("particle_pz", &particle_pz, "particle_pz/D");
+    tpsTree->Branch("particle_energy", &particle_energy, "particle_energy/F");
+    tpsTree->Branch("particle_x", &particle_x, "particle_x/F");
+    tpsTree->Branch("particle_y", &particle_y, "particle_y/F");
+    tpsTree->Branch("particle_z", &particle_z, "particle_z/F");
+    tpsTree->Branch("particle_px", &particle_px, "particle_px/F");
+    tpsTree->Branch("particle_py", &particle_py, "particle_py/F");
+    tpsTree->Branch("particle_pz", &particle_pz, "particle_pz/F");
     
     // Neutrino branches
     tpsTree->Branch("neutrino_interaction", &neutrino_interaction);
-    tpsTree->Branch("neutrino_x", &neutrino_x, "neutrino_x/D");
-    tpsTree->Branch("neutrino_y", &neutrino_y, "neutrino_y/D");
-    tpsTree->Branch("neutrino_z", &neutrino_z, "neutrino_z/D");
-    tpsTree->Branch("neutrino_px", &neutrino_px, "neutrino_px/D");
-    tpsTree->Branch("neutrino_py", &neutrino_py, "neutrino_py/D");
-    tpsTree->Branch("neutrino_pz", &neutrino_pz, "neutrino_pz/D");
-    tpsTree->Branch("neutrino_energy", &neutrino_energy, "neutrino_energy/D");
+    tpsTree->Branch("neutrino_x", &neutrino_x, "neutrino_x/F");
+    tpsTree->Branch("neutrino_y", &neutrino_y, "neutrino_y/F");
+    tpsTree->Branch("neutrino_z", &neutrino_z, "neutrino_z/F");
+    tpsTree->Branch("neutrino_px", &neutrino_px, "neutrino_px/F");
+    tpsTree->Branch("neutrino_py", &neutrino_py, "neutrino_py/F");
+    tpsTree->Branch("neutrino_pz", &neutrino_pz, "neutrino_pz/F");
+    tpsTree->Branch("neutrino_energy", &neutrino_energy, "neutrino_energy/F");
 
     // DEBUG branches: raw backtracking fractions from the tpstream (temporary)
     tpsTree->Branch("bt_primary_track_energy_frac", &bt_energy_frac_dbg, "bt_primary_track_energy_frac/D");
@@ -130,10 +134,12 @@ int TPSClass::WriteSingleTPS(){
     
     // Basic TP info
     
-    evt = theprimitive->GetEvent();
-    run = theprimitive->GetRun();
+    // Last-minute UInt_t->Int_t narrowing so the output branches are Int_t
+    // (match OLD files + clustering reader) without changing BTTriggerPrimitive.
+    evt = int(theprimitive->GetEvent());
+    run = int(theprimitive->GetRun());
     assert(run<200000000);
-    version = TriggerPrimitive::s_trigger_primitive_version;
+    version = BTTriggerPrimitive::s_trigger_primitive_version;
     channel = theprimitive->GetChannel();
     s_over = theprimitive->GetSamplesOverThreshold();
     tstart = theprimitive->GetTimeStart();
@@ -151,13 +157,14 @@ int TPSClass::WriteSingleTPS(){
         //gen_name = theparticle->generator_name ? *theparticle->generator_name : std::string();
         particle_pdg = theparticle->pdg;
         //particle_process = theprimitive->GetParticleProcess();
-        particle_energy = theparticle->energy;
-        particle_x = theparticle->x;
-        particle_y = theparticle->y;
-        particle_z = theparticle->z;
-        particle_px = theparticle->px;
-        particle_py = theparticle->py;
-        particle_pz = theparticle->pz;
+        // Narrow the source Double_t fields to the Float_t branch members.
+        particle_energy = float(theparticle->energy);
+        particle_x = float(theparticle->x);
+        particle_y = float(theparticle->y);
+        particle_z = float(theparticle->z);
+        particle_px = float(theparticle->px);
+        particle_py = float(theparticle->py);
+        particle_pz = float(theparticle->pz);
     }
     else{
         gen_name = "UNKNOWN";
@@ -182,17 +189,21 @@ int TPSClass::WriteSingleTPS(){
         // neutrino_energy = theneutrino.energy;
     }
     if (theincoming_neutrino){
-        gen_name = theincoming_neutrino->generator_name ? *theincoming_neutrino->generator_name : std::string();
+        // gen_name is NOT taken from the neutrino here any more; the caller sets
+        // it from the matched particle's truth block via SetGeneratorName()
+        // (mctruths generator_name keyed by block_id), which works for both
+        // signal (marley) and radiological background (Ar39GenInLAr, etc.).
         // ES/CC tag from the input filename (set via SetInteractionLabel),
         // mirroring the old code -- it is a filename tag, not from the data.
         neutrino_interaction = interaction_label_;
-        neutrino_x = theincoming_neutrino->x;
-        neutrino_y = theincoming_neutrino->y;
-        neutrino_z = theincoming_neutrino->z;
-        neutrino_px = theincoming_neutrino->px;
-        neutrino_py = theincoming_neutrino->py;
-        neutrino_pz = theincoming_neutrino->pz;
-        neutrino_energy = theincoming_neutrino->energy;
+        // Narrow the source Double_t fields to the Float_t branch members.
+        neutrino_x = float(theincoming_neutrino->x);
+        neutrino_y = float(theincoming_neutrino->y);
+        neutrino_z = float(theincoming_neutrino->z);
+        neutrino_px = float(theincoming_neutrino->px);
+        neutrino_py = float(theincoming_neutrino->py);
+        neutrino_pz = float(theincoming_neutrino->pz);
+        neutrino_energy = float(theincoming_neutrino->energy);
     }
     else{
         neutrino_interaction = "";
@@ -218,11 +229,11 @@ int TPSClass::WriteSingleTPS(){
 
 }
 
-void TPSClass::Print(const TriggerPrimitive &tp){
-        LogInfo << "Flat TriggerPrimitive" << std::endl;
+void TPSClass::Print(const BTTriggerPrimitive &tp){
+        LogInfo << "Flat BTTriggerPrimitive" << std::endl;
         LogInfo << "event : " << theprimitive->GetEvent()<< std::endl;
         LogInfo << "run : " << theprimitive->GetRun()<< std::endl;
-        LogInfo << "version : " << TriggerPrimitive::s_trigger_primitive_version<< std::endl;
+        LogInfo << "version : " << BTTriggerPrimitive::s_trigger_primitive_version<< std::endl;
         LogInfo << "detid = 0"<< std::endl;
         LogInfo << "channel : " << theprimitive->GetChannel()<< std::endl;
         LogInfo << "s_over : " << theprimitive->GetSamplesOverThreshold()<< std::endl;

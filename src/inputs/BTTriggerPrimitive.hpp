@@ -1,13 +1,14 @@
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 20:53:03 UTC
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 20:55:08 UTC
-#ifndef TRIGGERPRIMITIVE_HPP
-#define TRIGGERPRIMITIVE_HPP
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 15:31:26 UTC (renamed class/file TriggerPrimitive -> BTTriggerPrimitive to avoid clash with src/objects/TriggerPrimitive.hpp)
+#ifndef BTTRIGGERPRIMITIVE_HPP
+#define BTTRIGGERPRIMITIVE_HPP
 
 #include "TrueParticle.h"
 #include "Global.h"
 #include "tpstream.h"
 
-class TriggerPrimitive {
+class BTTriggerPrimitive {
 
     public:
         static constexpr uint8_t s_trigger_primitive_version = 2;
@@ -170,9 +171,9 @@ class TriggerPrimitive {
 
         // Default constructor: members have in-class initializers, so this
         // yields an empty primitive ready to be populated via FillFrom().
-        TriggerPrimitive() = default;
+        BTTriggerPrimitive() = default;
 
-        TriggerPrimitive(
+        BTTriggerPrimitive(
 
             ULong_t version,
             ULong_t flag,
@@ -196,7 +197,7 @@ class TriggerPrimitive {
             if (version_ != s_trigger_primitive_version) {
                 static std::once_flag tp_version_warning;
                 std::call_once(tp_version_warning, []() {
-                    LogWarning("TriggerPrimitive version is not 2, be sure to have converted time_peak to samples_to_peak");
+                    LogWarning("BTTriggerPrimitive version is not 2, be sure to have converted time_peak to samples_to_peak");
                 });
             }
 
@@ -285,7 +286,7 @@ class TriggerPrimitive {
         }
 
         void Print() const {
-            LogInfo << "TriggerPrimitive: " << tp_index_ << std::endl;
+            LogInfo << "BTTriggerPrimitive: " << tp_index_ << std::endl;
             LogInfo << "  event: " << " " <<event_ << std::endl;
             LogInfo << "  run: " << " " << run_ << std::endl;
             LogInfo << "  version: " << " " << version_ << std::endl;
@@ -412,6 +413,6 @@ class TriggerPrimitive {
     Double_t bt_y_	= 0.0f;
     Double_t bt_z_ = 0.0f;
     Int_t true_index_ = -1;
-}; // class TriggerPrimitive
+}; // class BTTriggerPrimitive
 
-#endif // TRIGGERPRIMITIVE_HPP
+#endif // BTTRIGGERPRIMITIVE_HPP

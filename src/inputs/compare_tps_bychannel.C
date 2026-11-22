@@ -5,6 +5,10 @@
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-18 at 21:09:12 UTC
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-18 at 21:46:34 UTC
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-19 21:26:37 UTC (ignore events not in both files)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 16:44:40 UTC ($ONLYEVENT filter: "first"/<n> to restrict to one event)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 16:50:10 UTC (divide OLD particle_energy/neutrino_energy by 1000 before comparing; MeV->GeV bug)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 16:53:30 UTC (neutrino_energy compared at integer-MeV: round(old)==round(new*1000))
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 16:56:30 UTC (neutrino_energy: old is TRUNCATED (floor) not rounded -> compare old==(int)(new*1000))
 //
 // Channel-by-channel comparison of the new and old flat-TP trees, via the
 // newtps/oldtps reader classes. For every channel that appears in EITHER file
@@ -104,6 +108,8 @@ void compare_tps_bychannel() {
    out << "NEWTPS " << newpath << "\n  entries: " << tnew->GetEntries() << "\n";
    out << "OLDTPS " << oldpath << "\n  entries: " << told->GetEntries() << "\n";
    out << "IGNORE_KFACTOR: " << (ignore_k ? "on (energy/momentum x1000 tolerated)" : "off (strict)") << "\n";
+   out << "OLD particle_energy shown/compared AFTER /1000 (MeV->GeV bug).\n";
+   out << "neutrino_energy compared at integer-MeV: old == floor(new*1000) (old was truncated, not rounded); both shown in MeV.\n";
 
    // Group the NEW file by channel -> ((run,event,time_start) -> entry index),
    // and collect the set of runs present.
@@ -144,6 +150,27 @@ void compare_tps_bychannel() {
    // (e.g. the old file has more events than the new one processed) are ignored.
    std::set<std::pair<long long, long long>> evCommon;
    for (const auto& re : evNew) if (evOld.count(re)) evCommon.insert(re);
+
+   // Optional single-event filter via $ONLYEVENT:
+   //   "first" / "1st"  -> keep only the first (smallest run,event) common to both
+   //   <integer>        -> keep only that event number
+   //   unset / empty    -> compare all common events (default, unchanged behaviour)
+   const char* onlyev = gSystem->Getenv("ONLYEVENT");
+   if (onlyev && onlyev[0] != '\0' && !evCommon.empty()) {
+      std::set<std::pair<long long, long long>> filtered;
+      std::string oe(onlyev);
+      if (oe == "first" || oe == "1st" || oe == "FIRST" || oe == "First") {
+         filtered.insert(*evCommon.begin());   // evCommon is sorted by (run,event)
+      } else {
+         long long want = std::atoll(onlyev);
+         for (const auto& re : evCommon) if (re.second == want) filtered.insert(re);
+      }
+      evCommon.swap(filtered);
+      out << "ONLYEVENT=" << onlyev << " -> comparing " << evCommon.size()
+          << " (run,event):";
+      for (const auto& re : evCommon) out << " (" << re.first << "," << re.second << ")";
+      out << "\n\n";
+   }
 
    // Union of channels.
    std::set<UInt_t> channels;
@@ -209,6 +236,26 @@ void compare_tps_bychannel() {
             std::string sa = a ? *a : "", sb = b ? *b : "";
             emit(nm, "'" + sa + "'", "'" + sb + "'", sa != sb);
          };
+         // Energy fields that carry the OLD MeV-vs-GeV x1000 bug: divide the OLD
+         // value by 1000 before comparing (and show the scaled value). Compared
+         // strictly (dclose), NOT via the k-factor tolerance. Note: the old code
+         // stored neutrino_energy as an integer, so after /1000 a small residual
+         // difference vs the new (true-GeV) value is expected and real.
+         auto ffe = [&](const char* nm, double a_old, double b_new) {
+            const double a = a_old / 1000.0;
+            std::ostringstream sa, sb; sa << a; sb << b_new;
+            emit(nm, sa.str(), sb.str(), !dclose(a, b_new));
+         };
+         // neutrino_energy: OLD stored as an integer in MeV via truncation of the
+         // GeV value, i.e. old == (int)(new*1000). Compare at integer-MeV using
+         // truncation (NOT round: the data shows old=54 while new*1000=54.773, so
+         // round(new*1000)=55 would spuriously differ). Both shown in MeV.
+         auto ffmev = [&](const char* nm, double a_old, double b_new) {
+            const double b_mev = b_new * 1000.0;
+            const bool same = std::llround(a_old) == (long long)b_mev;  // trunc new*1000
+            std::ostringstream sa, sb; sa << a_old; sb << b_mev;
+            emit(nm, sa.str(), sb.str(), !same);
+         };
 
          fi("version", rold.version, rnew.version);
          fi("detid", rold.detid, rnew.detid);
@@ -224,7 +271,7 @@ void compare_tps_bychannel() {
          fs("particle_process", rold.particle_process, rnew.particle_process);
          fs("neutrino_interaction", rold.neutrino_interaction, rnew.neutrino_interaction);
          ffk("simide_energy", rold.simide_energy, rnew.simide_energy);
-         ffk("particle_energy", rold.particle_energy, rnew.particle_energy);
+         ffe("particle_energy", rold.particle_energy, rnew.particle_energy);
          ff("particle_x", rold.particle_x, rnew.particle_x);
          ff("particle_y", rold.particle_y, rnew.particle_y);
          ff("particle_z", rold.particle_z, rnew.particle_z);
@@ -237,7 +284,7 @@ void compare_tps_bychannel() {
          ffk("neutrino_px", rold.neutrino_px, rnew.neutrino_px);
          ffk("neutrino_py", rold.neutrino_py, rnew.neutrino_py);
          ffk("neutrino_pz", rold.neutrino_pz, rnew.neutrino_pz);
-         ffk("neutrino_energy", rold.neutrino_energy, rnew.neutrino_energy);
+         ffmev("neutrino_energy", rold.neutrino_energy, rnew.neutrino_energy);
 
          if (any) {
             ++tp_diff;

@@ -1,5 +1,6 @@
 // modified using Claude Code with gpt-6-luna by H. Schellman on 2026-11-14 at 23:16:35 UTC
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 03:34:05 UTC
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 15:34:33 UTC (TriggerPrimitive -> BTTriggerPrimitive, inputs class)
 #include "FileMap.h"
 
 #include <set>
@@ -125,7 +126,7 @@ UInt_t FileMap::run_from_event_key(ULong_t event_key) {
     return static_cast<UInt_t>(event_key / kRunOffset);
 }
 
-bool FileMap::single_event_checker(const std::vector<TriggerPrimitive>& tps_by_event) {
+bool FileMap::single_event_checker(const std::vector<BTTriggerPrimitive>& tps_by_event) {
     if (tps_by_event.empty()) {
         return true;
     }

@@ -18,6 +18,9 @@
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 00:49:34 UTC (output filename: _cnvrt_s{skip}_l{count}_tps.root)
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 00:55:00 UTC (JobConfig: maxcount/skipevent from json, dropped COUNTER)
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 01:09:38 UTC (-f override: skip if output exists)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 15:31:26 UTC (TriggerPrimitive -> BTTriggerPrimitive)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-22 at 21:20:41 UTC (drive event loop from single processed TP tree, not union; informational .at() now safe)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-22 at 22:30:30 UTC (generator_name from matched particle's truth block via mctruths block_id)
 #include <chrono>
 #include <iostream>
 #include <map>
@@ -160,18 +163,27 @@ int main(int argc, char* argv[]) {
             }
             trees[tree_path.first] = tree;
             file_maps[tree_path.first] = FileMap();
-            file_maps[tree_path.first].generate(tree, fullcount);
+            file_maps[tree_path.first].generate(tree, fullcount+1);   // HMS 2026-11-22 nudge count up by one to ensure you get them all
             LogInfo << tree_path.first << ": " << tree->GetEntries() << " entries\n";
             LogInfo << tree_path.first << ": " << file_maps[tree_path.first].get_tp_map_lo().size() << " unique events\n";
         }
     }
-    std::set<ULong_t> event_keys;
+    // Drive the event loop from a SINGLE tree's file map -- the processed TP
+    // tree (tpmakerTPCsimpleThr__TPGen, the one actually read below) -- rather
+    // than the union of every tree's keys. This mirrors the old read_tpstream
+    // driver, which enumerated events from one tree. Because every key here
+    // comes from this tree's own map, the lo/hi .at() lookups below cannot
+    // throw, and we process exactly the events that have TPs to write. The
+    // FileMap stores keys in a std::map (sorted ascending), so this vector is
+    // already in event order.
+    const std::string driver_tree = "tpmakerTPCsimpleThr__TPGen";
+    std::vector<ULong_t> event_keys;
     {
         ScopeTimer _timer_keys("event-key collection loop");
-        for (const auto& tree_map : file_maps) {
-            for (const auto& event_entry : tree_map.second.get_tp_map_lo()) {
-                event_keys.insert(event_entry.first);
-            }
+        const auto& driver_lo = file_maps.at(driver_tree).get_tp_map_lo();
+        event_keys.reserve(driver_lo.size());
+        for (const auto& event_entry : driver_lo) {
+            event_keys.push_back(event_entry.first);
         }
     }
 
@@ -187,11 +199,15 @@ int main(int argc, char* argv[]) {
     {
         ScopeTimer _timer_events("main event processing loop");
         for (const auto event_key : event_keys) {
+            LogInfo << " event_key " << event_key << " ";
+            LogInfo << " lo " << file_maps.at(driver_tree).get_tp_map_lo().at(event_key);
+            LogInfo << " hi " << file_maps.at(driver_tree).get_tp_map_hi().at(event_key);
+            LogInfo << std::endl;
             if (debugMode) {
                 LogInfo << "Processing event: " << event_key << "\n";
             }
-            const int tp_count = file_maps["tpmakerTPCabsRS__TPGen"].get_tp_map_hi().at(event_key) -
-                file_maps["tpmakerTPCabsRS__TPGen"].get_tp_map_lo().at(event_key) + 1;
+            const int tp_count = file_maps.at(driver_tree).get_tp_map_hi().at(event_key) -
+                file_maps.at(driver_tree).get_tp_map_lo().at(event_key) + 1;
 
             if (debugMode) {
                 LogInfo << "Event: " << event_key << ", has tp " << tp_count << "\n";
@@ -258,6 +274,18 @@ int main(int argc, char* argv[]) {
                     //             << ", Energy: " << truth.energy << "\n";
                     }
                 }
+            }
+            // Map each mctruth block_id -> generator_name, so a matched TP can
+            // take its generator label from the particle's truth block. For
+            // radiological background the label (Ar39GenInLAr, etc.) lives ONLY
+            // in mctruths (the mcparticle's own generator_name is just
+            // "largeant"); for signal this block carries "marley". Mirrors the
+            // old code, which copied mctruths generator_name onto the particle
+            // by matching truth_id == block_id.
+            std::map<Int_t, std::string> block_to_gen;
+            for (const auto& truth : truths) {
+                block_to_gen[truth.block_id] =
+                    truth.generator_name ? *truth.generator_name : std::string();
             }
             // DO NEUTRINO LOOP NEXT
             bool hasneutrinos = false;
@@ -326,6 +354,16 @@ int main(int argc, char* argv[]) {
                             //     << ", Particle Index: " << pindex << "\n";
                         if (primitive.bt_primary_track_id > 0) {
                             tps_class.SetParticle(particles[pindex]);
+                            // Generator label from THIS particle's truth block
+                            // (mctruths), keyed by truth_block_id == block_id.
+                            // Works for signal (marley) and radiological
+                            // background (Ar39GenInLAr, ...). Leaves the default
+                            // "UNKNOWN" if the block is somehow absent.
+                            const auto git =
+                                block_to_gen.find(particles[pindex].truth_block_id);
+                            if (git != block_to_gen.end()) {
+                                tps_class.SetGeneratorName(git->second);
+                            }
                         }
                     }
                     else {
@@ -351,7 +389,7 @@ int main(int argc, char* argv[]) {
                     
                     if (debugMode) LogInfo << "Event: " << event_key << ", Primitive Channel: " << primitive.channel
                             << ", g4id: " << primitive.bt_primary_track_id << ", Time Start: " << primitive.time_start << "\n";
-                    TriggerPrimitive tp;
+                    BTTriggerPrimitive tp;
                     tp.FillFrom(primitive);
                     if (debugMode and (primitive.bt_primary_track_id > -1)) {
                         primitive.Print();

@@ -1,3 +1,4 @@
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 16:11:26 UTC (ResetBranchAddresses on cached trees to drop stale std::string* branch bindings from prior events)
 #include "Backtracking.h"
 #include "TriggerPrimitive.hpp"
 #define TEST_MODE
@@ -179,7 +180,12 @@ void read_tpstream(std::string filename,
         return;  // can still go to next file
         // HMS need to close the file before trun
     }
-    
+    // file->Get() returns the SAME cached TTree on every event, so it still
+    // carries branch addresses bound to the previous event's (now-dead) stack
+    // locals. Drop them before the scan below so GetEntry can't write through
+    // a stale std::string*/pointer address (use-after-return corruption).
+    TPtree->ResetBranchAddresses();
+
     int first_tp_entry_in_event = -1;
     int last_tp_entry_in_event = -1;
 
@@ -307,6 +313,10 @@ void read_tpstream(std::string filename,
         //file->Close(); //HMS need to close the file
         return;
     }
+    // Cached tree: clear stale branch addresses (esp. the std::string* branches
+    // generator_name/process bound to a previous event's stack locals) before
+    // the event scan below. This is the fix for the -d segfault at event >1.
+    MCparticlestree->ResetBranchAddresses();
 
     // find first and last entry of the event
     int first_mcparticle_entry_in_event = -1;
@@ -410,6 +420,9 @@ void read_tpstream(std::string filename,
         //file->Close();  // HMS still need to close before return
         return;
     }
+    // Cached tree: drop stale branch addresses (incl. the std::string* branch
+    // generator_name) from the previous event before scanning.
+    MCtruthtree->ResetBranchAddresses();
 
     // find first and last entry of the event
     int first_mctruth_entry_in_event = -1;
@@ -667,7 +680,10 @@ void match_tps_to_simides_direct(
         LogError << "SimIDEs tree not Direct TP-SimIDE: " << simidestree_path << std::endl;
         return;
     }
-    
+    // Cached tree: drop stale branch addresses from the previous event before
+    // the scan below (same reused-tree hazard as the other trees).
+    simidestree->ResetBranchAddresses();
+
     // Get SimIDE entries for this event
     int first_simide_entry = -1;
     int last_simide_entry = -1;
