@@ -4,6 +4,7 @@
 //////////////////////////////////////////////////////////
 
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-19 at 20:37:05 UTC (time-windowed SumEnergy)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-23 at 01:14:07 UTC (SumEnergy window uses tp_time-32*timestamp; added InTimeWindow helper; both UNUSED by convert)
 #include "simides.h"
 #include <cmath>
 
@@ -146,10 +147,24 @@ Double_t simides::SumEnergy(const std::vector<simides>& ides, Int_t trackID, UIn
 {
    Double_t total = 0.0;
    for (const auto& s : ides) {
+      // SimIDE timestamp is TPC ticks; tp_time is TDC ticks. Reconcile as
+      // tp_time - 32*timestamp (32 = timing.conversion_tdc_to_tpc).
       if (s.trackID == trackID && s.channel == channel &&
-          std::fabs(static_cast<double>(s.timestamp) - tp_time) <= time_tol) {
+          std::fabs(tp_time - 32.0 * static_cast<double>(s.timestamp)) <= time_tol) {
          total += s.energy;
       }
    }
    return total;
+}
+
+bool simides::InTimeWindow(const std::vector<simides>& ides, Int_t trackID, UInt_t channel,
+                           double tp_time, double time_tol)
+{
+   for (const auto& s : ides) {
+      if (s.trackID == trackID && s.channel == channel &&
+          std::fabs(tp_time - 32.0 * static_cast<double>(s.timestamp)) <= time_tol) {
+         return true;
+      }
+   }
+   return false;
 }

@@ -1,6 +1,14 @@
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-22 at 23:49:22 UTC (gated NORAND: deterministic background seed)
 #include "Backtracking.h"
 #include "Clustering.h"
 #include <random>
+
+// NORAND: when defined, the background overlay uses a FIXED RNG seed so the same
+// background events are picked every run -> reproducible, directly comparable
+// cluster files (needed to compare OLD vs NEW without the random overlay
+// confounding the result). Comment this line out to restore the original
+// nondeterministic behaviour (seed from std::random_device).
+#define NORAND
 
 LoggerInit([]{
   Logger::getUserHeader() << "[" << FILENAME << "]";
@@ -195,11 +203,17 @@ int main(int argc, char* argv[]) {
         LogThrowIf(bkg_files.empty(), "No background files found in bg_input_list_file.");
     }
 
-    // Random starting point for background files, then sequential access
+    // Random starting point for background files, then sequential access.
+#ifdef NORAND
+    // NORAND: fixed seed -> same background files/events every run (reproducible).
+    std::mt19937 rng(12345u);
+    LogInfo << "NORAND defined: using FIXED background RNG seed (12345) for reproducibility." << std::endl;
+#else
     std::random_device rd;
     std::mt19937 rng(rd());
+#endif
     std::uniform_int_distribution<size_t> file_dist(0, bkg_files.size() - 1);
-    size_t bkg_file_idx = file_dist(rng);  // Random starting file
+    size_t bkg_file_idx = file_dist(rng);  // starting file (deterministic under NORAND)
     size_t bkg_event_idx = 0;
     
     // Current background file data (cached)

@@ -21,6 +21,13 @@
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-20 at 15:31:26 UTC (TriggerPrimitive -> BTTriggerPrimitive)
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-22 at 21:20:41 UTC (drive event loop from single processed TP tree, not union; informational .at() now safe)
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-22 at 22:30:30 UTC (generator_name from matched particle's truth block via mctruths block_id)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-23 at 01:04:32 UTC (gated DUMP_SIMIDE_DT debug: print time_start - 32*timestamp for matched SimIDEs, 1 event)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-23 at 01:14:07 UTC (windowed simide_energy [window_simide_energy]; optional time-window match acceptance [require_time_match] to reproduce old)
+// DUMP_SIMIDE_DT: when defined, print (TP time_start) - 32*(SimIDE timestamp)
+// for the SimIDEs summed onto each matched TP, for the FIRST processed event
+// only (capped). 32 = timing.conversion_tdc_to_tpc (TDC per TPC tick). Diagnostic
+// for the TP/SimIDE clock alignment; comment out to disable.
+#define DUMP_SIMIDE_DT
 #include <chrono>
 #include <iostream>
 #include <map>
@@ -92,6 +99,22 @@ int main(int argc, char* argv[]) {
 
     const int maxcount  = config.maxCount();   // events to process (0 = all), from "maxcount"
     const int skipevent = config.skipEvent();  // events to skip, from "skipevent"
+    const int time_tol  = config.timeToleranceTicks(); // SimIDE time window (TDC ticks) for the simide_energy sum
+    // simide_energy sum windowing (json "window_simide_energy", default true):
+    // when true, sum only SimIDEs within +/- time_tolerance_ticks (TDC) of the TP
+    // time (|time_start - 32*timestamp| <= time_tol); when false, sum all SimIDEs
+    // for the matched track+channel in the event (original behaviour).
+    const bool window_simide = config.get<bool>("window_simide_energy", true);
+    // ACCEPTANCE gate (json "require_time_match", default false): when true, a TP
+    // is only labelled with its backtracked particle if a SimIDE for that
+    // (track, channel) falls within the time window -- this reproduces the OLD
+    // time-windowed matching (time-mismatched TPs stay UNKNOWN). When false,
+    // every bt_primary_track_id match is accepted (new behaviour, all backgrounds
+    // in). Toggle to see whether the time window explains the OLD/NEW labelling.
+    const bool require_time_match = config.get<bool>("require_time_match", false);
+    LogInfo << "simide_energy: " << (window_simide ? "WINDOWED" : "all-in-event")
+            << "; match acceptance: " << (require_time_match ? "TIME-WINDOWED (old-like)" : "all bt matches (new)")
+            << "; time_tolerance_ticks=" << time_tol << " TDC\n";
 
     // Output name mirrors backtrack_tpstream: a "_cnvrt" marker (vs backtrack's
     // "_bktr<margin>") followed by the event skip/count, then "_tps.root".
@@ -344,7 +367,20 @@ int main(int argc, char* argv[]) {
                                 << ", g4id: " << primitive.bt_primary_track_id << ", Time Start: " << primitive.time_start << "\n";
                     }
 
-                    if (g4id_to_pindex.find(primitive.bt_primary_track_id) != g4id_to_pindex.end()) {
+                    // Does the backtracked track resolve to a particle, and
+                    // (when require_time_match) is there a SimIDE for it within
+                    // the time window? accept controls whether we LABEL this TP.
+                    const bool g4found =
+                        (g4id_to_pindex.find(primitive.bt_primary_track_id) != g4id_to_pindex.end())
+                        && primitive.bt_primary_track_id > 0;
+                    const bool in_window = g4found &&
+                        simides::InTimeWindow(simidelist, primitive.bt_primary_track_id,
+                                              primitive.channel,
+                                              static_cast<double>(primitive.time_start),
+                                              static_cast<double>(time_tol));
+                    const bool accept = require_time_match ? in_window : g4found;
+
+                    if (accept) {
                         Int_t pindex = g4id_to_pindex[primitive.bt_primary_track_id];
                         // if (debugMode) {
                         //     primitive.Print
@@ -377,7 +413,7 @@ int main(int argc, char* argv[]) {
                     // }
 
                     // I have a match so use the truth index to find the incoming neutrino and outgoing lepton
-                    if (g4id_to_pindex.find(primitive.bt_primary_track_id) != g4id_to_pindex.end()) {
+                    if (accept) {
                         if (incoming_neutrino_index >= 0) {
                             tps_class.SetIncomingNeutrino(truths[incoming_neutrino_index]);
                         }
@@ -399,16 +435,41 @@ int main(int argc, char* argv[]) {
                     tps_class.SetBtDebug(primitive.bt_primary_track_energy_frac,
                                          primitive.bt_primary_track_numelectron_frac,
                                          primitive.bt_primary_track_id);
-                    // Sum SimIDE energy for this TP's matched track + channel
-                    // (only when the TP has a valid backtrack). Using the
-                    // non-time-windowed match for now; the time-windowed overload
-                    // exists in simides but needs the timestamp/time_start clocks
-                    // reconciled before it is meaningful.
-                    if (g4id_to_pindex.find(primitive.bt_primary_track_id) != g4id_to_pindex.end()) {
-                        tps_class.SetSimideEnergy(
-                            simides::SumEnergy(simidelist, primitive.bt_primary_track_id, primitive.channel));
+                    // Sum SimIDE energy for this accepted TP's track + channel.
+                    // WINDOWED (window_simide) sums only SimIDEs within
+                    // +/- time_tol (TDC) of the TP time, |time_start - 32*timestamp|
+                    // <= time_tol; otherwise sums all deposits of the track on this
+                    // channel in the event. Unaccepted TPs keep simide_energy = 0.
+                    if (accept) {
+                        tps_class.SetSimideEnergy(window_simide
+                            ? simides::SumEnergy(simidelist, primitive.bt_primary_track_id, primitive.channel,
+                                                 static_cast<double>(primitive.time_start),
+                                                 static_cast<double>(time_tol))
+                            : simides::SumEnergy(simidelist, primitive.bt_primary_track_id, primitive.channel));
+#ifdef DUMP_SIMIDE_DT
+                        // DEBUG (first event only): TP time_start(TDC) - 32*timestamp(TPC)
+                        // for each SimIDE summed onto this TP, to inspect clock alignment.
+                        static const ULong_t dump_evt = event_key;   // first processed event
+                        static int dump_lines = 0;
+                        if (event_key == dump_evt && dump_lines < 400) {
+                            const long long tstart = (long long)primitive.time_start;
+                            for (const auto& s : simidelist) {
+                                if (s.trackID == primitive.bt_primary_track_id &&
+                                    s.channel == primitive.channel) {
+                                    const long long scaled = 32LL * (long long)s.timestamp;
+                                    LogInfo << "SIMIDE_DT ch=" << primitive.channel
+                                            << " trk=" << primitive.bt_primary_track_id
+                                            << " tstart=" << tstart
+                                            << " ts=" << s.timestamp
+                                            << " 32*ts=" << scaled
+                                            << " tstart-32*ts=" << (tstart - scaled) << std::endl;
+                                    if (++dump_lines >= 400) break;
+                                }
+                            }
+                        }
+#endif
                     }
-                    tps_class.WriteSingleTPS();        
+                    tps_class.WriteSingleTPS();
                 }
             }
         }

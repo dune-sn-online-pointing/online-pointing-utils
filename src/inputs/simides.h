@@ -1,3 +1,4 @@
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-23 at 01:14:07 UTC (InTimeWindow helper; SumEnergy window uses tp_time-32*timestamp)
 //////////////////////////////////////////////////////////
 // This class has been automatically generated on
 // Thu Aug 20 11:24:47 2026 by ROOT version 6.32.10
@@ -74,13 +75,16 @@ public :
    static Double_t SumEnergy(const std::vector<simides>& ides, Int_t trackID, UInt_t channel);
 
    // As above, but also require the SimIDE to fall within +/- time_tol of
-   // tp_time (localizes the sum like the old backtracker's time window).
-   // WARNING: in this file the SimIDE `timestamp` (UShort_t, ~O(1e3)) and the
-   // TP time_start (~O(1e5)) are NOT on the same clock -- a conversion/offset
-   // is needed for this window to be physically meaningful. Tune/convert on
-   // review; with the raw values a small tolerance will reject everything.
+   // tp_time. The SimIDE `timestamp` is in TPC ticks and tp_time (TP time_start)
+   // is in TDC ticks; they are reconciled here as tp_time - 32*timestamp
+   // (32 = timing.conversion_tdc_to_tpc), so time_tol is in TDC ticks.
    static Double_t SumEnergy(const std::vector<simides>& ides, Int_t trackID, UInt_t channel,
                              double tp_time, double time_tol);
+   // True if ANY SimIDE for (trackID, channel) lies within +/- time_tol (TDC
+   // ticks) of tp_time, using tp_time - 32*timestamp. Used as a time-window
+   // acceptance gate before labelling a TP with its backtracked particle.
+   static bool InTimeWindow(const std::vector<simides>& ides, Int_t trackID, UInt_t channel,
+                            double tp_time, double time_tol);
 };
 
 #endif // #ifndef simides_h
