@@ -9,7 +9,8 @@ class TrueParticle {
     public:
         // constructor
         TrueParticle(
-            int event, 
+            int event,
+            int run,
             float x,
             float y,
             float z,
@@ -24,6 +25,7 @@ class TrueParticle {
             int truth_id = -1
         ) :
             event(event),
+            run(run),
             x(x),
             y(y),
             z(z),
@@ -39,16 +41,17 @@ class TrueParticle {
         {};
 
         // default constructor
-        TrueParticle() : event(-1), x(0), y(0), z(0), Px(0), Py(0), Pz(0), energy(0), generator_name(""), pdg(-1), process(""),
+        TrueParticle() : event(-1),run(-1), x(0), y(0), z(0), Px(0), Py(0), Pz(0), energy(0), generator_name(""), pdg(-1), process(""),
             track_id(-1), truth_id(-1) {};
 
         // special constructor for when reading the files
         TrueParticle( 
             int event, 
+            int run,
             std::string generator_name, 
             int block_id
         ) : 
-            event(event),
+            event(event),run(run),
             generator_name(generator_name),
             truth_id(block_id)
         {
@@ -68,6 +71,7 @@ class TrueParticle {
 
         // Setters
         void SetEvent(int event) { this->event = event; }
+        void SetRun(int run) { this->run = run; }
         void SetX(float x) { this->x = x; }
         void SetY(float y) { this->y = y; }
         void SetZ(float z) { this->z = z; }
@@ -86,6 +90,7 @@ class TrueParticle {
 
         // Getters
         int GetEvent() const { return event; }
+        int GetRun() const { return run; }
         std::vector <float> GetPosition() const { return {x, y, z}; }
         std::vector <float> GetMomentum() const { return {Px, Py, Pz}; }
         float GetX() const { return x; }
@@ -117,6 +122,7 @@ class TrueParticle {
         void Print() const {
             LogInfo << "TrueParticle: " << std::endl;
             LogInfo << "Event: " << event << std::endl;
+            LogInfo << "Run: " << run << std::endl;
             LogInfo << "X: " << x << std::endl;
             LogInfo << "Y: " << y << std::endl;
             LogInfo << "Z: " << z << std::endl;
@@ -131,6 +137,7 @@ class TrueParticle {
 
     private:
         int event {0};
+        int run {0};
         float x {0.0f};
         float y {0.0f};
         float z {0.0f};

@@ -215,11 +215,12 @@ int main(int argc, char* argv[]) {
     std::uniform_int_distribution<size_t> file_dist(0, bkg_files.size() - 1);
     size_t bkg_file_idx = file_dist(rng);  // starting file (deterministic under NORAND)
     size_t bkg_event_idx = 0;
+    size_t bkg_run_idx = 0;
     
     // Current background file data (cached)
-    std::map<int, std::vector<TriggerPrimitive>> current_bkg_tps;
-    std::map<int, std::vector<TrueParticle>> current_bkg_true;
-    std::map<int, std::vector<Neutrino>> current_bkg_nu;
+    std::map<ULong_t, std::vector<TriggerPrimitive>> current_bkg_tps;
+    std::map<ULong_t, std::vector<TrueParticle>> current_bkg_true;
+    std::map<ULong_t, std::vector<Neutrino>> current_bkg_nu;
     std::vector<int> current_event_ids;
     
     // Load first background file
@@ -249,7 +250,7 @@ int main(int argc, char* argv[]) {
     }
     
     // Lambda to get next sequential background event (cycling through files)
-    auto get_next_bkg_event = [&]() -> std::tuple<int, std::vector<TriggerPrimitive>> {
+    auto get_next_bkg_event = [&]() -> std::tuple<ULong_t, std::vector<TriggerPrimitive>> {
         // Check if we need to load next background file
         if (bkg_event_idx >= current_event_ids.size()) {
             bkg_event_idx = 0;
@@ -276,11 +277,11 @@ int main(int argc, char* argv[]) {
             
             if (current_bkg_tps.empty()) {
                 LogWarning << "Background file " << bkg_files[bkg_file_idx] << " has no events!" << std::endl;
-                return {-1, {}};
+                return {0, {}};  // had to set to zero
             }
         }
         
-        int event_id = current_event_ids[bkg_event_idx];
+        ULong_t event_id = current_event_ids[bkg_event_idx];
 
         auto bkg_tps = current_bkg_tps.at(event_id);
         
@@ -306,9 +307,9 @@ int main(int argc, char* argv[]) {
         if (verboseMode) LogInfo << "\nProcessing signal file: " << signal_file << std::endl;
         
         // Read signal TPs
-        std::map<int, std::vector<TriggerPrimitive>> signal_tps_by_event;
-        std::map<int, std::vector<TrueParticle>> signal_true_by_event;
-        std::map<int, std::vector<Neutrino>> signal_nu_by_event;
+        std::map<ULong_t, std::vector<TriggerPrimitive>> signal_tps_by_event;
+        std::map<ULong_t, std::vector<TrueParticle>> signal_true_by_event;
+        std::map<ULong_t, std::vector<Neutrino>> signal_nu_by_event;
         read_tps(signal_file, signal_tps_by_event, signal_true_by_event, signal_nu_by_event);
         
         // Prepare output file name
@@ -336,10 +337,10 @@ int main(int argc, char* argv[]) {
         }
         
         // Prepare merged data structures
-        std::map<int, std::vector<TriggerPrimitive>> merged_tps_by_event;
-        std::map<int, std::vector<TriggerPrimitive>> merged_tps_vec;
-        std::map<int, std::vector<TrueParticle>> merged_true_vec;
-        std::map<int, std::vector<Neutrino>> merged_nu_vec;
+        std::map<ULong_t, std::vector<TriggerPrimitive>> merged_tps_by_event;
+        std::map<ULong_t, std::vector<TriggerPrimitive>> merged_tps_vec;
+        std::map<ULong_t, std::vector<TrueParticle>> merged_true_vec;
+        std::map<ULong_t, std::vector<Neutrino>> merged_nu_vec;
         
         // Track signal TP counts for each event (for diagnostics)
         std::vector<int> signal_tp_counts;

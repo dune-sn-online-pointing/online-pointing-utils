@@ -112,9 +112,9 @@ namespace
 }
 
 void read_tps(const std::string &in_filename,
-              std::map<int, std::vector<TriggerPrimitive>> &tps_by_event,
-              std::map<int, std::vector<TrueParticle>> &true_particles_by_event,
-              std::map<int, std::vector<Neutrino>> &neutrinos_by_event) {
+              std::map<ULong_t, std::vector<TriggerPrimitive>> &tps_by_event,
+              std::map<ULong_t, std::vector<TrueParticle>> &true_particles_by_event,
+              std::map<ULong_t, std::vector<Neutrino>> &neutrinos_by_event) {
     if (verboseMode)
         LogInfo << "Reading TPs from: " << in_filename << std::endl;
 
@@ -128,6 +128,7 @@ void read_tps(const std::string &in_filename,
     if (auto *tpTree = dynamic_cast<TTree *>(inFile.Get("tps"))) {
         // TP basic variables
         int event = 0;
+        int run = 0; 
         UShort_t version = 0;
         UInt_t detid = 0, channel = 0;
         ULong64_t s_over = 0, tstart = 0, s_to_peak = 0;
@@ -151,6 +152,7 @@ void read_tps(const std::string &in_filename,
 
         // Set branch addresses for TP basics
         tpTree->SetBranchAddress("event", &event);
+        tpTree->SetBranchAddress("run", &run);
         tpTree->SetBranchAddress("version", &version);
         tpTree->SetBranchAddress("detid", &detid);
         tpTree->SetBranchAddress("channel", &channel);
@@ -210,6 +212,7 @@ void read_tps(const std::string &in_filename,
             TriggerPrimitive tp(version, 0, detid, channel, 
                 s_over, tstart, s_to_peak, adc_integral, adc_peak);
             tp.SetEvent(event);
+            tp.SetRun(run);
             tp.SetDetector(det);
             tp.SetDetectorChannel(det_channel);
             tp.SetSimideEnergy(simide_energy);
@@ -442,10 +445,13 @@ std::vector<Cluster> filter_main_tracks(std::vector<Cluster> &clusters)
 
     std::vector<Cluster> main_tracks;
     UInt_t event = clusters[0].get_tp(0)->GetEvent();
+    UInt_t run = clusters[0].get_tp(0)->GetRun();
+
 
     for (int index = 0; index < clusters.size(); index++)
     {
-        if (clusters[index].get_tp(0)->GetEvent() != event)
+        if (clusters[index].get_tp(0)->GetEvent() != event
+        || clusters[index].get_tp(0)->GetRun() != run)
         {
             if (best_idx < clusters.size())
             {
@@ -456,6 +462,7 @@ std::vector<Cluster> filter_main_tracks(std::vector<Cluster> &clusters)
             }
 
             event = clusters[index].get_tp(0)->GetEvent();
+            run = clusters[index].get_tp(0)->GetRun();
             if (clusters[index].get_true_label() == 1)
             {
                 best_idx = index;
@@ -499,10 +506,12 @@ std::vector<Cluster> filter_out_main_track(std::vector<Cluster> &clusters)
     int best_idx = INT_MAX;
     std::vector<int> bad_idx_list;
     UInt_t event = clusters[0].get_tp(0)->GetEvent();
+    UInt_t run = clusters[0].get_tp(0)->GetRun();
 
     for (int index = 0; index < clusters.size(); index++)
     {
-        if (clusters[index].get_tp(0)->GetEvent() != event)
+        if (clusters[index].get_tp(0)->GetEvent() != event
+            || clusters[index].get_tp(0)->GetRun() != run)
         {
             if (best_idx < clusters.size())
             {
@@ -513,6 +522,7 @@ std::vector<Cluster> filter_out_main_track(std::vector<Cluster> &clusters)
             }
 
             event = clusters[index].get_tp(0)->GetEvent();
+            run = clusters[index].get_tp(0)->GetRun();
             if (clusters[index].get_true_label() == 1)
             {
                 best_idx = index;
@@ -595,6 +605,7 @@ void write_clusters(std::vector<Cluster> &clusters, TFile *clusters_file, std::s
     }
 
     int event;
+    int run;
     int n_tps;
     float true_pos_x;
     float true_pos_y;
@@ -649,6 +660,7 @@ void write_clusters(std::vector<Cluster> &clusters, TFile *clusters_file, std::s
             LogInfo << "Tree not found, creating it" << std::endl;
         // create the branches
         clusters_tree->Branch("event", &event, "event/I");
+        clusters_tree->Branch("run", &event, "run/I");
         clusters_tree->Branch("n_tps", &n_tps, "n_tps/I");
         clusters_tree->Branch("true_pos_x", &true_pos_x, "true_pos_x/F");
         clusters_tree->Branch("true_pos_y", &true_pos_y, "true_pos_y/F");
@@ -688,6 +700,7 @@ void write_clusters(std::vector<Cluster> &clusters, TFile *clusters_file, std::s
         // Existing tree: bind branch addresses to current output variables so Fill() works
         true_label_point = &true_label; // point to stack string for fill
         clusters_tree->SetBranchAddress("event", &event);
+        clusters_tree->SetBranchAddress("run", &run);
         clusters_tree->SetBranchAddress("n_tps", &n_tps);
         clusters_tree->SetBranchAddress("true_pos_x", &true_pos_x);
         clusters_tree->SetBranchAddress("true_pos_y", &true_pos_y);
@@ -730,6 +743,7 @@ void write_clusters(std::vector<Cluster> &clusters, TFile *clusters_file, std::s
     for (auto &Cluster : clusters)
     {
         event = Cluster.get_event();
+        run = Cluster.get_run();
         n_tps = Cluster.get_size();
         true_pos_x = Cluster.get_true_pos()[0];
         true_pos_y = Cluster.get_true_pos()[1];
@@ -867,6 +881,7 @@ void write_clusters_with_match_id(std::vector<Cluster> &clusters, std::map<int, 
     TTree *clusters_tree = new TTree(Form("clusters_tree_%s", view.c_str()), "Tree of clusters with match info");
 
     int event;
+    int run;
     int n_tps;
     float true_pos_x, true_pos_y, true_pos_z;
     float true_neutrino_mom_x, true_neutrino_mom_y, true_neutrino_mom_z;
@@ -895,6 +910,7 @@ void write_clusters_with_match_id(std::vector<Cluster> &clusters, std::map<int, 
 
     // Create branches (including match info)
     clusters_tree->Branch("event", &event, "event/I");
+    clusters_tree->Branch("run", &run, "run/I");
     clusters_tree->Branch("n_tps", &n_tps, "n_tps/I");
     clusters_tree->Branch("true_pos_x", &true_pos_x, "true_pos_x/F");
     clusters_tree->Branch("true_pos_y", &true_pos_y, "true_pos_y/F");
@@ -940,6 +956,7 @@ void write_clusters_with_match_id(std::vector<Cluster> &clusters, std::map<int, 
     for (auto &Cluster : clusters)
     {
         event = Cluster.get_event();
+        run = Cluster.get_run();
         n_tps = Cluster.get_size();
         true_pos_x = Cluster.get_true_pos()[0];
         true_pos_y = Cluster.get_true_pos()[1];
@@ -1109,6 +1126,7 @@ std::vector<Cluster> read_clusters(std::string root_filename)
 
         // Set up branch addresses for CURRENT schema (as written by write_clusters)
         Int_t event = 0;
+        Int_t run = 0;
         Int_t n_tps = 0;
         Float_t true_pos_x = 0, true_pos_y = 0, true_pos_z = 0;
         Float_t true_neutrino_mom_x = 0, true_neutrino_mom_y = 0, true_neutrino_mom_z = 0;
@@ -1128,6 +1146,9 @@ std::vector<Cluster> read_clusters(std::string root_filename)
 
         if (tree->GetBranch("event"))
             tree->SetBranchAddress("event", &event);
+        if (tree->GetBranch("run"))
+            tree->SetBranchAddress("run", &run);
+
         if (tree->GetBranch("n_tps"))
             tree->SetBranchAddress("n_tps", &n_tps);
         if (tree->GetBranch("true_pos_x"))
@@ -1198,6 +1219,7 @@ std::vector<Cluster> read_clusters(std::string root_filename)
                 // Create TP (version=0, flag=0, detid=0 are defaults, adc_peak=0, samples_to_peak=0)
                 TriggerPrimitive *tp = new TriggerPrimitive(0, 0, 0, channel, s_over_threshold, time_start, 0, adc_integral, 0);
                 tp->SetEvent(event);
+                tp->SetRun(run);
 
                 // Determine view from tree name
                 std::string tree_name = tree->GetName();
@@ -1279,6 +1301,7 @@ std::vector<Cluster> read_clusters_from_tree(std::string root_filename, std::str
 
     // Set up branch addresses for CURRENT schema (as written by write_clusters)
     Int_t event = 0;
+    Int_t run = 0; 
     Int_t n_tps = 0;
     Float_t true_pos_x = 0, true_pos_y = 0, true_pos_z = 0;
     Float_t true_neutrino_mom_x = 0, true_neutrino_mom_y = 0, true_neutrino_mom_z = 0;
@@ -1302,6 +1325,9 @@ std::vector<Cluster> read_clusters_from_tree(std::string root_filename, std::str
 
     if (tree->GetBranch("event"))
         tree->SetBranchAddress("event", &event);
+    if (tree->GetBranch("run"))
+        tree->SetBranchAddress("run", &run);
+
     if (tree->GetBranch("n_tps"))
         tree->SetBranchAddress("n_tps", &n_tps);
     if (tree->GetBranch("true_pos_x"))
@@ -1414,6 +1440,7 @@ std::vector<Cluster> read_clusters_from_tree(std::string root_filename, std::str
 
             // IMPORTANT: Set event BEFORE adding to vector to avoid Cluster constructor check failures
             tp->SetEvent(event);
+            tp->SetRun(run);
 
             tp->SetDetector(detector);
 
@@ -1462,41 +1489,43 @@ std::vector<Cluster> read_clusters_from_tree(std::string root_filename, std::str
     return clusters;
 }
 
-std::map<int, std::vector<Cluster>> create_event_mapping(std::vector<Cluster> &clusters)
+std::map<ULong_t, std::vector<Cluster>> create_event_mapping(std::vector<Cluster> &clusters)
 {
-    std::map<int, std::vector<Cluster>> event_mapping;
+    std::map<ULong_t, std::vector<Cluster>> event_mapping;
     for (auto &g : clusters)
     {
+        ULong_t event_index = g.get_tp(0)->GetEvent()+ 1000000*g.get_tp(0)->GetRun();
         // check if the event is already in the map
-        if (event_mapping.find(g.get_tp(0)->GetEvent()) == event_mapping.end())
+        if (event_mapping.find(event_index) == event_mapping.end())
         {
             std::vector<Cluster> temp;
             temp.push_back(g);
-            event_mapping[g.get_tp(0)->GetEvent()] = temp;
+            event_mapping[event_index] = temp;
         }
         else
         {
-            event_mapping[g.get_tp(0)->GetEvent()].push_back(g);
+            event_mapping[event_index].push_back(g);
         }
     }
     return event_mapping;
 }
 
-std::map<int, std::vector<TriggerPrimitive>> create_background_event_mapping(std::vector<TriggerPrimitive> &bkg_tps)
+std::map<ULong_t, std::vector<TriggerPrimitive>> create_background_event_mapping(std::vector<TriggerPrimitive> &bkg_tps)
 {
-    std::map<int, std::vector<TriggerPrimitive>> event_mapping;
+    std::map<ULong_t, std::vector<TriggerPrimitive>> event_mapping;
     for (auto &tp : bkg_tps)
-    {
+    {      
+        ULong_t event_index = tp.GetEvent()+1000000*tp.GetRun();
         // check if the event is already in the map
-        if (event_mapping.find(tp.GetEvent()) == event_mapping.end())
+        if (event_mapping.find(event_index) == event_mapping.end())
         {
             std::vector<TriggerPrimitive> temp;
             temp.push_back(tp);
-            event_mapping[tp.GetEvent()] = temp;
+            event_mapping[event_index] = temp;
         }
         else
         {
-            event_mapping[tp.GetEvent()].push_back(tp);
+            event_mapping[event_index].push_back(tp);
         }
     }
     return event_mapping;

@@ -1,12 +1,4 @@
-// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-14 at 23:25:42 UTC
-// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 03:26:01 UTC
-// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 03:30:04 UTC
-// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 18:35:36 UTC
-// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 20:43:52 UTC
-// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 20:55:08 UTC
-// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 21:04:49 UTC
-// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 21:15:21 UTC
-// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-18 at 21:41:07 UTC
+
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-19 at 19:39:40 UTC (SetBtDebug call)
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-19 at 19:44:42 UTC (Reset() per TP - fixes truth over-matching)
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-19 at 19:55:39 UTC (simide_energy sum via simides::SumEnergy)
@@ -23,12 +15,12 @@
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-22 at 22:30:30 UTC (generator_name from matched particle's truth block via mctruths block_id)
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-23 at 01:04:32 UTC (gated DUMP_SIMIDE_DT debug: print time_start - 32*timestamp for matched SimIDEs, 1 event)
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-23 at 01:14:07 UTC (windowed simide_energy [window_simide_energy]; optional time-window match acceptance [require_time_match] to reproduce old)
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-23 at 16:43:22 UTC (removed ScopeTimer loop-timing instrumentation + <chrono>)
 // DUMP_SIMIDE_DT: when defined, print (TP time_start) - 32*(SimIDE timestamp)
 // for the SimIDEs summed onto each matched TP, for the FIRST processed event
 // only (capped). 32 = timing.conversion_tdc_to_tpc (TDC per TPC tick). Diagnostic
 // for the TP/SimIDE clock alignment; comment out to disable.
 #define DUMP_SIMIDE_DT
-#include <chrono>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -68,21 +60,6 @@ std::shared_ptr<void> make_input(TTree* tree) {
     return reader;
 }
 
-// RAII scope timer: on destruction it reports the wall-clock time the enclosing
-// scope took, but only when debugMode is on. Used to time each loop below.
-struct ScopeTimer {
-    std::string label_;
-    std::chrono::steady_clock::time_point start_;
-    explicit ScopeTimer(std::string label)
-        : label_(std::move(label)), start_(std::chrono::steady_clock::now()) {}
-    ~ScopeTimer() {
-        if (debugMode) {
-            const auto elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - start_).count();
-            LogInfo << "[timing] " << label_ << ": " << elapsed_us << " us\n";
-        }
-    }
-};
 
 int main(int argc, char* argv[]) {
     // Configuration: -j <json>, -v, -d  (JobConfig also sets verboseMode/debugMode).
@@ -155,11 +132,11 @@ int main(int argc, char* argv[]) {
     std::map<std::string, TTree*> trees;
     // Event cap for the FileMap index (0 = all events), from the config.
     int fullcount = maxcount;
+    bool SIMIDES = config.get<bool>("SIMIDES", false);
     if (maxcount > 0) {
         LogInfo << "Processing at most " << maxcount << " events per file (maxcount).\n";
     }
     {
-        ScopeTimer _timer_setup("tree setup loop (read trees + build file maps)");
         for (const auto& tree_path : tree_paths) {
             TTree* tree = nullptr;
             file->GetObject(tree_path.second.c_str(), tree);
@@ -174,9 +151,17 @@ int main(int argc, char* argv[]) {
                 inputs[tree_path.first] = make_input<mctruths>(tree);
             } else if (tree_path.first == "mcneutrinos") {
                 inputs[tree_path.first] = make_input<mcneutrinos>(tree);
-            } else if (tree_path.first == "simides") {
-                inputs[tree_path.first] = make_input<simides>(tree);
-            } else if (tree_path.first == "tpmakerTPCabsRS__TPGen") {
+            } 
+            else if (tree_path.first == "simides")  {
+                if (SIMIDES) {
+                    inputs[tree_path.first] = make_input<simides>(tree);
+                }
+                else {
+                    LogInfo << "SimIDE input tree present but SIMIDES=0, skipping simides input.\n";
+                }
+    
+            }
+             else if (tree_path.first == "tpmakerTPCabsRS__TPGen") {
                 inputs[tree_path.first] = make_input<tpstream>(tree);
             } else if (tree_path.first == "tpmakerTPCsimpleThr__TPGen") {
                 inputs[tree_path.first] = make_input<tpstream>(tree);
@@ -202,7 +187,6 @@ int main(int argc, char* argv[]) {
     const std::string driver_tree = "tpmakerTPCsimpleThr__TPGen";
     std::vector<ULong_t> event_keys;
     {
-        ScopeTimer _timer_keys("event-key collection loop");
         const auto& driver_lo = file_maps.at(driver_tree).get_tp_map_lo();
         event_keys.reserve(driver_lo.size());
         for (const auto& event_entry : driver_lo) {
@@ -220,7 +204,6 @@ int main(int argc, char* argv[]) {
     // elastic) has w ~ electron mass; CC (on the nucleus) has w ~ Ar-40 mass.
 
     {
-        ScopeTimer _timer_events("main event processing loop");
         for (const auto event_key : event_keys) {
             LogInfo << " event_key " << event_key << " ";
             LogInfo << " lo " << file_maps.at(driver_tree).get_tp_map_lo().at(event_key);
@@ -254,7 +237,6 @@ int main(int argc, char* argv[]) {
             const auto particles =
                 digger.find_mcparticles(trees.at("mcparticles"), event_key, file_maps.at("mcparticles"));
             {
-                ScopeTimer _timer_particles("particle loop (event " + std::to_string(event_key) + ")");
                 for (const auto& particle : particles) {
                     hasparticles = true;
                     truth_to_pindex[particle.truth_block_id] = index;
@@ -279,7 +261,6 @@ int main(int argc, char* argv[]) {
             const auto truths =
                 digger.find_mctruths(trees.at("mctruths"), event_key, file_maps.at("mctruths"));
             {
-                ScopeTimer _timer_truths("truth loop (event " + std::to_string(event_key) + ")");
                 for (const auto& truth : truths) {
                     hastruths = true;
                     if (truth.pdg == 12 && truth.status_code == 0) {
@@ -315,7 +296,6 @@ int main(int argc, char* argv[]) {
             const auto neutrinos =
                 digger.find_mcneutrinos(trees.at("mcneutrinos"), event_key, file_maps.at("mcneutrinos"));
             {
-                ScopeTimer _timer_neutrinos("neutrino loop (event " + std::to_string(event_key) + ")");
                 for (const auto& neutrino : neutrinos) {
                     hasneutrinos = true;
                     if (debugMode) {
@@ -345,10 +325,9 @@ int main(int argc, char* argv[]) {
                 digger.find_tpstream(trees.at("tpmakerTPCsimpleThr__TPGen"), event_key,
                                      file_maps.at("tpmakerTPCsimpleThr__TPGen"));
             // SimIDEs for this event, used to sum simide_energy per TP by trackID.
-            const auto simidelist =
-                digger.find_simides(trees.at("simides"), event_key, file_maps.at("simides"));
+            const auto simidelist = std::vector<simides>(SIMIDES ? digger.find_simides(trees.at("simides"), event_key, file_maps.at("simides")) : std::vector<simides>());  
+                
             {
-                ScopeTimer _timer_primitives("primitive loop (event " + std::to_string(event_key) + ")");
                 for (const auto& primitive : primitives) {
                     if (primitive.samples_over_threshold < 2) {
                         continue;
@@ -373,11 +352,15 @@ int main(int argc, char* argv[]) {
                     const bool g4found =
                         (g4id_to_pindex.find(primitive.bt_primary_track_id) != g4id_to_pindex.end())
                         && primitive.bt_primary_track_id > 0;
-                    const bool in_window = g4found &&
+                    
+                    bool in_window = g4found;
+                    if (SIMIDES) {
+                        in_window = in_window ||
                         simides::InTimeWindow(simidelist, primitive.bt_primary_track_id,
                                               primitive.channel,
                                               static_cast<double>(primitive.time_start),
                                               static_cast<double>(time_tol));
+                        }
                     const bool accept = require_time_match ? in_window : g4found;
 
                     if (accept) {

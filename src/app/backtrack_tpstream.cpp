@@ -156,9 +156,9 @@ int main(int argc, char* argv[]) {
 
     std::vector<std::string> output_files;
 
-    std::map<int, std::vector<TriggerPrimitive>> tps;
-    std::map<int, std::vector<TrueParticle>> true_particles;
-    std::map<int, std::vector<Neutrino>> neutrinos;
+    std::map<ULong_t, std::vector<TriggerPrimitive>> tps;
+    std::map<ULong_t, std::vector<TrueParticle>> true_particles;
+    std::map<ULong_t, std::vector<Neutrino>> neutrinos;
 
     // Effective time window for TP<->truth association in TDC ticks (base 1 TPC sample + margin in TPC samples)
     int effective_time_window = (1 + bktr_margin) * conversion_tdc_to_tpc;
@@ -227,26 +227,26 @@ int main(int argc, char* argv[]) {
         int therun = -1;
         int theevent = -1;
         //std::set<UInt_t> unique_events;
-        std::vector<UInt_t> unique_events;
+        std::vector<ULong_t> unique_events;
         int evcount = 0;
         if (MCtree) {
             
 
             MCtree->SetBranchAddress("event", &this_event_number);
             MCtree->SetBranchAddress("run", &this_run_number);
-            int an_event=-1;
+            ULong_t an_event_index=-1;
             for (Long64_t i = 0; i < MCtree->GetEntries(); ++i) {
                 MCtree->GetEntry(i);
                 //std::cout << "check event" << i << this_run_number << " " << this_event_number << std::endl;
                 
-                UInt_t event_index = this_event_number;
+                ULong_t event_index = this_event_number+this_run_number*1000000;
                 
-                if (event_index != an_event){
+                if (event_index != an_event_index){
                     evcount++;
-                    an_event = event_index;
+                    an_event_index = event_index;
                     if (evcount <= skipevent && skipevent > -1){
                         //if (debugMode) 
-                        LogDebug << "Skipping event " << event_index << " " << an_event << " " << evcount << std::endl;
+                        LogDebug << "Skipping event " << event_index << " " << an_event_index << " " << evcount << std::endl;
                         continue;
                     }
                     unique_events.push_back(event_index);
@@ -283,7 +283,8 @@ int main(int argc, char* argv[]) {
         for (auto event_index:unique_events){
             if (verboseMode) LogInfo << "Reading event " << event_index << std::endl;
             if (debugMode) LogDebug << "Beginning read_tpstream for event " << event_index << std::endl;
-            
+            int run_number = event_index/1000000;
+            int event_number = event_index%1000000;
             read_tpstream(
                 filename,
                 file,
@@ -295,7 +296,8 @@ int main(int argc, char* argv[]) {
                 skipevent,
                 /*noMatchingMode*/false,
                 /*supernova_option*/0,
-                event_index,
+                event_number,
+                run_number,
                 static_cast<double>(effective_time_window),
                 channel_tolerance
             );

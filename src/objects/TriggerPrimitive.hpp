@@ -19,6 +19,7 @@ class TriggerPrimitive {
         void SetDetector(int detector)                                { this->detector_ = detector; }
         void SetDetectorChannel(int detector_channel)                 { this->detector_channel_ = detector_channel; }
         void SetEvent(int event)                                      { this->event_ = event; }
+        void SetRun(int run)                                          { this->run_ = run; }
         void SetSimideEnergy(double simide_energy)                    { this->simide_energy_ = simide_energy; }
         void AddSimideEnergy(double simide_energy)                    { this->simide_energy_ += simide_energy; }
         
@@ -95,6 +96,7 @@ class TriggerPrimitive {
         int GetDetectorChannel()            const { return detector_channel_; }
         int GetChannel()                    const { return channel_; } // this is the original channel for larsoft
         int GetEvent()                      const { return event_; }
+        int GetRun()                        const { return run_; }
         uint64_t GetSamplesOverThreshold()  const { return samples_over_threshold_; }
         uint64_t GetSamplesToPeak()         const { return samples_to_peak_; }
         uint64_t GetAdcIntegral()           const { return adc_integral_; }
@@ -172,6 +174,7 @@ class TriggerPrimitive {
         void Print() const {
             LogInfo << "TriggerPrimitive: " << std::endl;
             LogInfo << "  event: " << event_ << std::endl;
+            LogInfo << "  run: " << run_ << std::endl;
             LogInfo << "  version: " << version_ << std::endl;
             LogInfo << "  channel: " << channel_ << std::endl;
             LogInfo << "  samples_over_threshold: " << samples_over_threshold_ << std::endl;
@@ -203,6 +206,7 @@ class TriggerPrimitive {
         int detector_channel_ = -1;
         std::string view_ = "";
         int event_ = -1;
+        int run_= -1;
         
         // SimIDE energy in MeV (sum of all SimIDEs contributing to this TP)
         double simide_energy_ = 0.0;

@@ -8,9 +8,9 @@ LoggerInit([]{Logger::getUserHeader() << "[" << FILENAME << "]";});
 
 // method to read in all events and store in maps for later access (instead of just one event at a time like above) - not currently used but could be useful for future studies
 // void read_tpstream_maps(std::string filename,
-// 				 std::map<int,std::vector<TriggerPrimitive>>tps_map,
-// 				 std::map<int,std::vector<TrueParticle>>true_particles_map,
-// 				 std::map<int,std::vector<Neutrino>>neutrinos_map,
+// 				 std::map<ULong_t,std::vector<TriggerPrimitive>>tps_map,
+// 				 std::map<ULong_t,std::vector<TrueParticle>>true_particles_map,
+// 				 std::map<ULong_t,std::vector<Neutrino>>neutrinos_map,
 //                  std::string treepath,
 //                  bool noMatchingMode,
 // 				 int supernova_option,
@@ -126,6 +126,7 @@ void read_tpstream(std::string filename,
                  bool noMatchingMode,
                  int supernova_option,
                  int event_number,
+                 int run_number,
                  double time_tolerance_ticks,
                  int channel_tolerance
                 ){
@@ -190,12 +191,17 @@ void read_tpstream(std::string filename,
     int last_tp_entry_in_event = -1;
 
     UInt_t this_event_number = 0;
+    UInt_t this_run_number = 0;
+
     if (TPtree->SetBranchAddress("event", &this_event_number) < 0) {
         LogWarning << "Failed to bind branch 'event'" << std::endl;
     }
+    if (TPtree->SetBranchAddress("run", &this_run_number) < 0) {
+        LogWarning << "Failed to bind branch 'run'" << std::endl;
+    }
     if (debugMode) LogInfo << "look for  " << event_number << std::endl;
   
-    get_first_and_last_event(TPtree, &this_event_number, event_number, first_tp_entry_in_event, last_tp_entry_in_event);
+    get_first_and_last_event(TPtree, &this_event_number, &this_run_number, event_number, run_number, first_tp_entry_in_event, last_tp_entry_in_event);
 
     if (debugMode) LogInfo << "First entry having this event number: " << first_tp_entry_in_event << std::endl;
     if (debugMode) LogInfo << "Last entry having this event number: " << last_tp_entry_in_event << std::endl;
@@ -228,6 +234,7 @@ void read_tpstream(std::string filename,
     bindBranch(TPtree,"adc_peak", &this_adc_peak);
     bindBranch(TPtree,"detid", &this_detid);
     bindBranch(TPtree,"event", &this_event_number);
+    bindBranch(TPtree,"run", &this_run_number);
     bindBranch(TPtree,"samples_over_threshold", &this_samples_over_threshold);
     bindBranch(TPtree,"samples_to_peak", &this_samples_to_peak);
 
@@ -268,6 +275,7 @@ void read_tpstream(std::string filename,
         );
 
         this_tp.SetEvent(this_event_number);
+        this_tp.SetRun(this_run_number);
         
         tps.emplace_back(this_tp); // add to collection of TPs
     }
@@ -323,9 +331,11 @@ void read_tpstream(std::string filename,
     int last_mcparticle_entry_in_event = -1;
 
     UInt_t event = 0;
+    UInt_t run = 0;
     MCparticlestree->SetBranchAddress("event", &event);
+    MCparticlestree->SetBranchAddress("run", &run);
     
-    get_first_and_last_event(MCparticlestree, &event, this_event_number, first_mcparticle_entry_in_event, last_mcparticle_entry_in_event);
+    get_first_and_last_event(MCparticlestree, &event, &run, this_event_number, this_run_number, first_mcparticle_entry_in_event, last_mcparticle_entry_in_event);
 
     if (verboseMode) LogInfo << "Number of MC particles in event " << event_number << ": " << last_mcparticle_entry_in_event - first_mcparticle_entry_in_event + 1 << std::endl;
 
@@ -371,6 +381,7 @@ void read_tpstream(std::string filename,
 
     MCparticlestree->SetBranchAddress("pdg", &pdg);
     MCparticlestree->SetBranchAddress("event", &event);
+    MCparticlestree->SetBranchAddress("run", &run);
     MCparticlestree->SetBranchAddress("g4_track_id", &track_id);
     MCparticlestree->SetBranchAddress("truth_block_id", &truth_id);
     MCparticlestree->SetBranchAddress("status_code", &status_code);
@@ -383,6 +394,7 @@ void read_tpstream(std::string filename,
         
         true_particles.emplace_back( TrueParticle(
             event,
+            run,
             x,
             y,
             z,
@@ -429,9 +441,11 @@ void read_tpstream(std::string filename,
     int last_mctruth_entry_in_event = -1;
 
     UInt_t event_truth = 0;
+    UInt_t run_truth = 0;
     MCtruthtree->SetBranchAddress("event", &event_truth);
+    MCtruthtree->SetBranchAddress("run", &run_truth);
 
-    get_first_and_last_event(MCtruthtree, &event_truth, this_event_number, first_mctruth_entry_in_event, last_mctruth_entry_in_event);
+    get_first_and_last_event(MCtruthtree, &event_truth, &run_truth, this_event_number, this_run_number,first_mctruth_entry_in_event, last_mctruth_entry_in_event);
 
     if (verboseMode) LogInfo << "Number of MC truths in event " << event_number << ": " << last_mctruth_entry_in_event - first_mctruth_entry_in_event + 1 << std::endl;
 
@@ -462,6 +476,7 @@ void read_tpstream(std::string filename,
     }
     MCtruthtree->SetBranchAddress("pdg", &pdg);
     MCtruthtree->SetBranchAddress("event", &event);
+    MCtruthtree->SetBranchAddress("run", &run);
     MCtruthtree->SetBranchAddress("block_id", &block_id);
     MCtruthtree->SetBranchAddress("status_code", &status_code);
     
@@ -479,6 +494,7 @@ void read_tpstream(std::string filename,
             // Add to the vector of Neutrinos
             neutrinos.emplace_back(Neutrino(
                 event,
+                run,
                 this_interaction,
                 x,
                 y,
@@ -501,6 +517,7 @@ void read_tpstream(std::string filename,
             mc_true_particles.emplace_back(
                 TrueParticle(
                     event,
+                    run,
                     x,
                     y,
                     z,
@@ -534,7 +551,7 @@ void read_tpstream(std::string filename,
     
     if (verboseMode) LogInfo << " Applying direct TP-SimIDE matching for event " << this_event_number << std::endl;
     const double effective_time_tolerance = (time_tolerance_ticks >= 0.0) ? time_tolerance_ticks : 5000.0;
-    match_tps_to_simides_direct(tps, true_particles, file, this_event_number, effective_time_tolerance, channel_tolerance);
+    match_tps_to_simides_direct(tps, true_particles, file, this_event_number, this_run_number, effective_time_tolerance, channel_tolerance);
     //std::cout << " closing file " << file->GetName() << std::endl;
     //file->Close(); // don't need anymore
 
@@ -550,6 +567,7 @@ void read_tpstream(std::string filename,
         bool found = false;
         for (auto& neutrino : neutrinos) {
             if (neutrino.GetEvent() == particle.GetEvent() 
+            && (neutrino.GetRun() == particle.GetRun())
             && neutrino.GetTruthId() == particle.GetTruthId()) 
             {
                 // LogInfo << " This particle comes from a neutrino" << std::endl;
@@ -562,7 +580,8 @@ void read_tpstream(std::string filename,
         
         // associate MC particles to their MC truth
         for (auto& mc_true_particle : mc_true_particles) {
-            if (mc_true_particle.GetEvent() == particle.GetEvent() 
+            if (mc_true_particle.GetEvent() == particle.GetEvent()
+            && mc_true_particle.GetRun() == particle.GetRun()  
             && mc_true_particle.GetTruthId() == particle.GetTruthId()) 
         {
                 //if (debugMode)  LogInfo << " Found a match, generator name: " << mc_true_particle.GetGeneratorName() << std::endl;
@@ -613,23 +632,32 @@ void read_tpstream(std::string filename,
 }
 
 // TODO change this, one argument should be nentries_event
-void get_first_and_last_event(TTree* tree, UInt_t* branch_value, int which_event, int& first_entry, int& last_entry) {
+void get_first_and_last_event(TTree* tree, UInt_t* branch_value, UInt_t* run_branch_value, int which_event, int which_run ,int& first_entry, int& last_entry) {
     first_entry = -1;
     last_entry = -1;
     int count = 0;
-    if (debugMode) LogInfo << " Looking for event number " << which_event << " in tree with " << tree->GetName() << " entries" << std::endl;
+    if (debugMode) LogInfo << " Looking for event number " << which_event << "Run:" << which_run << " in tree with " << tree->GetName() << " entries" << std::endl;
     for (int iEntry = 0; iEntry < tree->GetEntries(); ++iEntry) {
         tree->GetEntry(iEntry);
         count++;
-        if(debugMode && count < 1) LogInfo << "  Entry " << iEntry << ": event number = " << *branch_value << std::endl;
-        if (*branch_value == which_event) {
+        // if(debugMode && count < 100) {
+        //     LogInfo << "  Entry " << iEntry << ": event number = " << *branch_value << 
+        // ": run number = " << *run_branch_value <<std::endl;
+        // }
+        // if (debugMode && count < 100) LogInfo 
+        //     << *branch_value << " : " << which_event << " : " 
+        //     << *run_branch_value << " : " << which_run << " : " 
+        //     << "found entry " << first_entry << " last "  << last_entry << std::endl;
+
+        if (*branch_value == which_event && *run_branch_value == which_run) {
+            
             if (first_entry == -1) {
                 first_entry = iEntry;
             }
             
             last_entry = iEntry;
         } else if (first_entry != -1) {
-            if(debugMode) LogInfo << "found  event " << which_event << " " << first_entry << " " << last_entry << std::endl;
+            if(debugMode) LogInfo << "found  event " << which_event << " " << which_run << " "<< first_entry << " " << last_entry << std::endl;
             // Since entries are ordered, once we see a different event after finding the first, we stop
             
             break;
@@ -643,6 +671,7 @@ void match_tps_to_simides_direct(
     std::vector<TrueParticle>& true_particles,
     TFile* file,
     int event_number,
+    int run_number,
     double time_tolerance_ticks,
     int channel_tolerance)
 {
@@ -663,7 +692,7 @@ void match_tps_to_simides_direct(
 
     // Clear any existing truth links
     for (auto& tp : tps) {
-        if (tp.GetEvent() == event_number) {
+        if (tp.GetEvent() == event_number && tp.GetRun() == run_number) {
             tp.SetTrueParticle(nullptr);
         }
     }
@@ -688,15 +717,17 @@ void match_tps_to_simides_direct(
     int first_simide_entry = -1;
     int last_simide_entry = -1;
     UInt_t event_number_simides = 0;
+    UInt_t run_number_simides = 0;
     simidestree->SetBranchAddress("event", &event_number_simides);
-    get_first_and_last_event(simidestree, &event_number_simides, event_number, first_simide_entry, last_simide_entry);
+    simidestree->SetBranchAddress("run", & run_number_simides);
+    get_first_and_last_event(simidestree, &event_number_simides, &run_number_simides, event_number, run_number, first_simide_entry, last_simide_entry);
     
-    //if (verboseMode) 
-    //  LogInfo << "SimIDEs in event " << event_number << ": " 
-    //         << ((first_simide_entry != -1) ? std::to_string(last_simide_entry - first_simide_entry + 1) : "0") << std::endl;
-
-    LogInfo << "SimIDEs in event " << event_number << ": " 
-            << first_simide_entry << " " <<  last_simide_entry << std::endl;
+    if (verboseMode) {
+      LogInfo << "SimIDEs in event " << event_number << ": "  << run_number << ": "
+             << ((first_simide_entry != -1) ? std::to_string(last_simide_entry - first_simide_entry + 1) : "0") << std::endl;
+    }
+    //LogInfo << "SimIDEs in event " << event_number << ": " 
+    //       << first_simide_entry << " " <<  last_simide_entry << std::endl;
 
     if (first_simide_entry == -1) {
         LogWarning << "No SimIDEs found for event " << event_number << std::endl;
@@ -731,7 +762,7 @@ void match_tps_to_simides_direct(
     // Build lookup map for true particles by trackID
     std::unordered_map<int, TrueParticle*> track_to_particle;
     for (auto& particle : true_particles) {
-        if (particle.GetEvent() == event_number) {
+        if (particle.GetEvent() == event_number && particle.GetRun() == run_number) {
             track_to_particle[std::abs(particle.GetTrackId())] = &particle;
         }
     }
@@ -837,7 +868,7 @@ void match_tps_to_simides_direct(
 
     for (auto& tp : tps) {
         tpcount++;
-        if (tp.GetEvent() != event_number) continue;
+        if (tp.GetEvent() != event_number || tp.GetRun() != run_number) continue;
         // If SimIDEs are global, ignore TPs that are outside SimIDE APA set to avoid spurious matches
         if (simides_use_global_channels && !simide_apa_set.empty()) {
             int tp_apa = tp.GetChannel() / APA::total_channels;
@@ -991,7 +1022,7 @@ void match_tps_to_simides_direct(
     //     int min_tp_local = std::numeric_limits<int>::max();
     //     int max_tp_local = 0;
     //     for (const auto& tp : tps) {
-    //         if (tp.GetEvent() == event_number) {
+    //         if (tp.GetEvent() == event_number && tp.GetRun() == run_number) {
     //             int global_ch = tp.GetChannel();
     //             int local_ch = global_ch % 2560;
     //             min_tp_channel = std::min(min_tp_channel, global_ch);
@@ -1187,9 +1218,9 @@ float eval_y_knowing_z_V_plane(std::vector<TriggerPrimitive*> tps, float z, floa
 
 void write_tps(
     const std::string& out_filename,
-    const std::map <int, std::vector<TriggerPrimitive> >& tps_by_event,
-    const std::map < int, std::vector<TrueParticle> > & true_particles_by_event,
-    const std::map < int, std::vector<Neutrino> > & neutrinos_by_event) {
+    const std::map <ULong_t, std::vector<TriggerPrimitive> >& tps_by_event,
+    const std::map < ULong_t, std::vector<TrueParticle> > & true_particles_by_event,
+    const std::map < ULong_t, std::vector<Neutrino> > & neutrinos_by_event) {
     // Ensure output directory exists
     std::string folder = out_filename.substr(0, out_filename.find_last_of("/"));
     if (!ensureDirectoryExists(folder)) {
@@ -1208,6 +1239,7 @@ void write_tps(
     
     // TP basic variables
     int evt = 0; 
+    int run = 0;
     UShort_t version=0; 
     UInt_t detid=0; 
     UInt_t channel=0; 
@@ -1239,6 +1271,7 @@ void write_tps(
     
     // TP basic branches
     tpsTree.Branch("event", &evt, "event/I");
+    tpsTree.Branch("run", &run, "run/I");
     tpsTree.Branch("version", &version, "version/s");
     tpsTree.Branch("detid", &detid, "detid/i");
     tpsTree.Branch("channel", &channel, "channel/i");
@@ -1293,7 +1326,8 @@ void write_tps(
    for (const auto& [ev, v] : tps_by_event) {
         for (const auto& tp : v) {
             // Basic TP info
-            evt = tp.GetEvent(); 
+            evt = tp.GetEvent();
+            run = tp.GetRun(); 
             version = TriggerPrimitive::s_trigger_primitive_version; 
             detid = 0; 
             channel = tp.GetChannel(); 
@@ -1345,15 +1379,17 @@ void write_tps(
 }
 // print the contents of an event for diagnostic purposes.
 std::string print_tps(
-    const std::map <int, std::vector<TriggerPrimitive> >& tps_by_event,
-    const std::map < int, std::vector<TrueParticle> > & true_particles_by_event,
-    const std::map < int, std::vector<Neutrino> > & neutrinos_by_event,
-    const int event_number) {
+    const std::map <ULong_t, std::vector<TriggerPrimitive> >& tps_by_event,
+    const std::map < ULong_t, std::vector<TrueParticle> > & true_particles_by_event,
+    const std::map < ULong_t, std::vector<Neutrino> > & neutrinos_by_event,
+    const int event_number,
+    const int run_number) {
     
     std::stringstream theevent;
     
     // TP basic variables
-    int evt = 0; 
+    int evt = 0;
+    int run = 0; 
     UShort_t version=0; 
     UInt_t detid=0; 
     UInt_t channel=0; 
@@ -1386,11 +1422,11 @@ std::string print_tps(
     
 
     
-
+    ULong_t event_index = run_number*1000000+event_number;
     // Fill TPs with embedded truth
    // for (size_t ev = 0; ev < tps_by_event.size(); ++ev) {
    //     const auto& v = tps_by_event[ev];
-    auto ev = tps_by_event.at(event_number);
+    auto ev = tps_by_event.at(event_index);
     for (const auto& tp : ev) {
         // Basic TP info
         theevent << "evt = " << tp.GetEvent() << "\n";  

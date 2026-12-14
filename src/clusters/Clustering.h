@@ -36,16 +36,16 @@ void write_clusters_with_match_id(std::vector<Cluster>& clusters, std::map<int, 
 std::vector<Cluster> read_clusters(std::string root_filename);
 std::vector<Cluster> read_clusters_from_tree(std::string root_filename, std::string view, std::string directory = "clusters");
 
-std::map<int, std::vector<Cluster>> create_event_mapping(std::vector<Cluster>& clusters);
+std::map<ULong_t, std::vector<Cluster>> create_event_mapping(std::vector<Cluster>& clusters);
 
-std::map<int, std::vector<TriggerPrimitive>> create_background_event_mapping(std::vector<TriggerPrimitive>& bkg_tps);
+std::map<ULong_t, std::vector<TriggerPrimitive>> create_background_event_mapping(std::vector<TriggerPrimitive>& bkg_tps);
 
 // Read condensed TPs and truth back from a ROOT file
 void read_tps(
 	const std::string& in_filename,
-	std::map<int, std::vector<TriggerPrimitive>>& tps_by_event,
-	std::map<int, std::vector<TrueParticle>>& true_particles_by_event,
-	std::map<int, std::vector<Neutrino>>& neutrinos_by_event);
+	std::map<ULong_t, std::vector<TriggerPrimitive>>& tps_by_event,
+	std::map<ULong_t, std::vector<TrueParticle>>& true_particles_by_event,
+	std::map<ULong_t, std::vector<Neutrino>>& neutrinos_by_event);
 
 
 #endif

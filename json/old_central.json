@@ -18,7 +18,7 @@
 
   "time_tolerance_ticks": 10,
   "spatial_tolerance_cm": 100,
-  "maxcount": 60,
+  "maxcount": 500,
   "skipevent": 0,
   "tick_limit": 3,
   "channel_limit": 2,

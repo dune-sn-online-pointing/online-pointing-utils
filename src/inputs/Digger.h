@@ -1,10 +1,10 @@
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 03:26:01 UTC
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 03:30:04 UTC
 // modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-15 at 21:15:21 UTC
+// modified using Claude Code with Claude Opus 4.8 by H. Schellman on 2026-11-23 at 16:43:22 UTC (removed find_objects timing instrumentation)
 #ifndef DIGGER_H
 #define DIGGER_H
 
-#include <chrono>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -74,10 +74,6 @@ public:
         const auto lo_it = lo_map.find(event_key);
         if (lo_it == lo_map.end()) {
             // This event is not present in this tree's file map; nothing to read.
-            if (debugMode) {
-                LogInfo << "[timing] Digger::find_objects on " << tree->GetName()
-                        << " (event " << event_key << "): event not in file map, skipped\n";
-            }
             return objects;
         }
         const Long64_t lo = static_cast<Long64_t>(lo_it->second);
@@ -98,7 +94,6 @@ public:
             throw std::runtime_error("Digger::find_objects requires event and run branches");
         }
 
-        const auto timing_start = std::chrono::steady_clock::now();
         for (Long64_t entry = lo; entry <= hi; ++entry) {
             if (reader->GetEntry(entry) <= 0) {
                 throw std::runtime_error("Digger::find_objects failed to read a TTree entry");
@@ -106,14 +101,6 @@ public:
             if (FileMap::make_event_key(reader->event, reader->run) == event_key) {
                 objects.emplace_back(*reader);
             }
-        }
-        if (debugMode) {
-            const auto elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - timing_start).count();
-            LogInfo << "[timing] Digger::find_objects on " << tree->GetName()
-                    << " (event " << event_key << "): scanned " << (hi - lo + 1)
-                    << " entries [" << lo << ", " << hi << "], matched "
-                    << objects.size() << ", " << elapsed_us << " us\n";
         }
         return objects;
     }

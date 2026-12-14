@@ -25,7 +25,7 @@ Cluster::Cluster(std::vector<TriggerPrimitive*> tps) {
             return;
         }
         
-        if (tp->GetEvent() != tps.at(0)->GetEvent()) {
+        if (tp->GetEvent() != tps.at(0)->GetEvent() || tp->GetRun() != tps.at(0)->GetRun()) {
             LogError << "Cluster has TPs from different events!" << std::endl;
             return;
         }

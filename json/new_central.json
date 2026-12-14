@@ -15,10 +15,10 @@
   "max_files": 10,
   "file_pattern": "*_tpstream.root",
   "backtracker_error_margin": 10,
-
+  "SIMIDES": 1,
   "time_tolerance_ticks": 10,
   "spatial_tolerance_cm": 100,
-  "maxcount": 60,
+  "maxcount": 502,
   "skipevent": 0,
   "tick_limit": 3,
   "channel_limit": 2,

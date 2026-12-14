@@ -298,9 +298,9 @@ int main(int argc, char *argv[])
         GenericToolbox::displayProgressBar(done_files, (int)inputs.size(), "Making clusters...");
 
         // Read TPs
-        std::map<int, std::vector<TriggerPrimitive>> tps_by_event;
-        std::map<int, std::vector<TrueParticle>> true_by_event;
-        std::map<int, std::vector<Neutrino>> nu_by_event;
+        std::map<ULong_t, std::vector<TriggerPrimitive>> tps_by_event;
+        std::map<ULong_t, std::vector<TrueParticle>> true_by_event;
+        std::map<ULong_t, std::vector<Neutrino>> nu_by_event;
 
         read_tps(tps_file, tps_by_event, true_by_event, nu_by_event);
 
